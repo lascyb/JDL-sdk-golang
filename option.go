@@ -13,6 +13,23 @@ func WithAccessToken(token string) Option {
 	return func(c *Client) { c.accessToken = token }
 }
 
+// WithRefreshToken 设置 refresh_token，供 RefreshToken 刷新令牌。
+func WithRefreshToken(token string) Option {
+	return func(c *Client) { c.refreshToken = token }
+}
+
+// WithOAuthBaseURL 设置 OAuth 授权域名，如 OAuthBaseURLUS、OAuthBaseURLEU。
+// 与业务网关 baseURL 相互独立。
+func WithOAuthBaseURL(baseURL string) Option {
+	return func(c *Client) { c.oauthBaseURL = baseURL }
+}
+
+// WithTokenHook 在 RefreshToken 成功并更新内存令牌后回调，便于调用方落盘。
+// hook 为 nil 时清除回调。
+func WithTokenHook(hook func(Token)) Option {
+	return func(c *Client) { c.tokenHook = hook }
+}
+
 // WithBaseURL 设置网关地址，如 BaseURLProd、BaseURLUAT、BaseURLIntl。
 func WithBaseURL(baseURL string) Option {
 	return func(c *Client) { c.baseURL = baseURL }
@@ -46,7 +63,7 @@ func WithTimeout(d time.Duration) Option {
 	}
 }
 
-// WithUserAgent 设置 User-Agent，默认 lop-http/go。
+// WithUserAgent 设置 User-Agent，默认 jdl-sdk-golang。
 func WithUserAgent(ua string) Option {
 	return func(c *Client) { c.userAgent = ua }
 }

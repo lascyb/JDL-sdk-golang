@@ -61,10 +61,13 @@ func NewClient(appKey, appSecret string, opts ...Option) (*Client, error)
 | `WithBaseURL(url)` | 网关地址 | `BaseURLProd` |
 | `WithDomain(dn)` | 默认 `LOP-DN`，见【控制台-应用管理-对接方案】 | 无，调用时必须有值 |
 | `WithAccessToken(token)` | 默认 `access_token` | 空串 |
+| `WithRefreshToken(token)` | `refresh_token`，供 `RefreshToken` 使用 | 空串 |
+| `WithOAuthBaseURL(url)` | OAuth 授权域名，与业务网关相互独立 | 无，刷新时必须有值 |
+| `WithTokenHook(fn)` | 刷新成功后回调，便于落盘新令牌 | 无 |
 | `WithAlgorithm(alg)` | 签名算法 | `HMacSHA256` |
 | `WithHTTPClient(hc)` | 替换底层 `*http.Client` | 超时 30s |
 | `WithTimeout(d)` | 请求超时，复制当前 `http.Client` 后修改，不影响调用方传入的实例 | 30s |
-| `WithUserAgent(ua)` | User-Agent | `lop-http/go` |
+| `WithUserAgent(ua)` | User-Agent | `jdl-sdk-golang` |
 
 选项按顺序生效。`WithHTTPClient` 和 `WithTimeout` 同时使用时，把 `WithTimeout` 放在后面。
 
@@ -77,6 +80,15 @@ func NewClient(appKey, appSecret string, opts ...Option) (*Client, error)
 | `BaseURLIntl` | `https://intl-api.jdl.com` |
 
 实际地址以【能力中心-对接方案-API 文档-请求地址】为准，其他地址用 `WithBaseURL` 传入。
+
+### OAuth 域名（国际站）
+
+| 常量 | 地址 |
+| --- | --- |
+| `OAuthBaseURLUS` | `https://us-oauth.jdl.com` |
+| `OAuthBaseURLUSUAT` | `https://us-uat-oauth.jdl.com` |
+| `OAuthBaseURLEU` | `https://eu-oauth.jdl.com` |
+| `OAuthBaseURLEUUAT` | `https://eu-uat-oauth.jdl.com` |
 
 ## 应用类型
 
@@ -94,6 +106,38 @@ client, _ := jdl.NewClient(appKey, appSecret,
 ```go
 client, _ := jdl.NewClient(appKey, appSecret, jdl.WithDomain("JD_FOP_Overseas_Warehouse"))
 ```
+
+## 刷新 access_token
+
+国际站通过 OAuth 域名的 `/oauth/refresh` 刷新，与业务 `Do` 网关分离。SDK 只提供显式刷新，不会在 `Do` 失败时自动重试。
+
+```go
+client, err := jdl.NewClient(appKey, appSecret,
+	jdl.WithAccessToken(accessToken),
+	jdl.WithRefreshToken(refreshToken),
+	jdl.WithOAuthBaseURL(jdl.OAuthBaseURLUS),
+	jdl.WithTokenHook(func(tok jdl.Token) {
+		// 持久化 tok.AccessToken / tok.RefreshToken
+	}),
+)
+if err != nil {
+	log.Fatal(err)
+}
+
+tok, err := client.RefreshToken(context.Background())
+if err != nil {
+	log.Fatal(err)
+}
+log.Println(tok.AccessExpire, tok.RefreshExpire)
+```
+
+平台约定：
+
+- 生产环境 `access_token` 约 1 年，`refresh_token` 约 1 年 1 个月（预发更短）。
+- 临过期超过 10 天调用刷新会原样返回旧令牌；临过期 10 天内才会延期并换新 `refresh_token`（原 `refresh_token` 失效）。
+- `refresh_token` 过期后只能重新授权。
+
+也可用 `AccessToken` / `RefreshTokenValue` / `SetAccessToken` / `SetRefreshToken` 读写内存中的令牌。
 
 ## 调用接口
 
@@ -156,12 +200,20 @@ sign, err := jdl.Sign(jdl.AlgorithmHMacSHA256, content, appSecret)
 | `ErrMissingCredential` | `appKey` 或 `appSecret` 为空 |
 | `ErrUnsupportedAlgorithm` | 签名算法不在上表中 |
 | `ErrMissingDomain` | 调用时没有 `LOP-DN` |
-| `*APIError` | 网关返回非 2xx，含 `StatusCode` 和原始 `Body` |
+| `ErrMissingRefreshToken` | 刷新时未配置 `refresh_token` |
+| `ErrMissingOAuthBaseURL` | 刷新时未配置 OAuth 域名 |
+| `*APIError` | 业务网关返回非 2xx，含 `StatusCode` 和原始 `Body` |
+| `*OAuthError` | OAuth 刷新失败：业务码非 1000 或 HTTP 非 2xx |
 
 ```go
 var apiErr *jdl.APIError
 if errors.As(err, &apiErr) {
 	log.Printf("status=%d body=%s", apiErr.StatusCode, apiErr.Body)
+}
+
+var oauthErr *jdl.OAuthError
+if errors.As(err, &oauthErr) {
+	log.Printf("oauth code=%d msg=%s", oauthErr.Code, oauthErr.Message)
 }
 ```
 

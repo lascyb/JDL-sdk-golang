@@ -36,7 +36,17 @@ func (c *Client) Do(ctx context.Context, path string, req, resp any, opts ...Cal
 // DoRaw 以原始 JSON body 调用接口，返回原始响应体。
 // 签名使用的 body 与发送的 body 是同一份字节。
 func (c *Client) DoRaw(ctx context.Context, path string, body []byte, opts ...CallOption) ([]byte, error) {
+	c.mu.RLock()
 	cc := callConfig{domain: c.domain, accessToken: c.accessToken}
+	appKey := c.appKey
+	appSecret := c.appSecret
+	baseURL := c.baseURL
+	algorithm := c.algorithm
+	httpClient := c.httpClient
+	userAgent := c.userAgent
+	now := c.now
+	c.mu.RUnlock()
+
 	for _, opt := range opts {
 		opt(&cc)
 	}
@@ -47,31 +57,31 @@ func (c *Client) DoRaw(ctx context.Context, path string, body []byte, opts ...Ca
 		path = "/" + path
 	}
 
-	timestamp := c.now().In(gmt8).Format("2006-01-02 15:04:05")
-	content := buildSignContent(c.appSecret, cc.accessToken, c.appKey, path, body, timestamp)
-	sign, err := Sign(c.algorithm, content, c.appSecret)
+	timestamp := now().In(gmt8).Format("2006-01-02 15:04:05")
+	content := buildSignContent(appSecret, cc.accessToken, appKey, path, body, timestamp)
+	sign, err := Sign(algorithm, content, appSecret)
 	if err != nil {
 		return nil, err
 	}
 
 	query := url.Values{}
 	query.Set("LOP-DN", cc.domain)
-	query.Set("app_key", c.appKey)
+	query.Set("app_key", appKey)
 	query.Set("access_token", cc.accessToken)
 	query.Set("timestamp", timestamp)
 	query.Set("v", APIVersion)
 	query.Set("sign", sign)
-	query.Set("algorithm", string(c.algorithm))
+	query.Set("algorithm", string(algorithm))
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path+"?"+query.Encode(), bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+path+"?"+query.Encode(), bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("jdl: build request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json;charset=utf-8")
 	httpReq.Header.Set("lop-tz", "8")
-	httpReq.Header.Set("User-Agent", c.userAgent)
+	httpReq.Header.Set("User-Agent", userAgent)
 
-	httpResp, err := c.httpClient.Do(httpReq)
+	httpResp, err := httpClient.Do(httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("jdl: send request: %w", err)
 	}

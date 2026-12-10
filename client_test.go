@@ -27,7 +27,7 @@ func TestNewClientDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.baseURL != BaseURLProd || c.algorithm != AlgorithmHMacSHA256 || c.userAgent != "lop-http/go" {
+	if c.baseURL != BaseURLProd || c.algorithm != AlgorithmHMacSHA256 || c.userAgent != "jdl-sdk-golang" {
 		t.Fatalf("unexpected defaults: %+v", c)
 	}
 	if c.httpClient.Timeout != 30*time.Second {
@@ -124,7 +124,7 @@ func TestDoSignsRequest(t *testing.T) {
 			if got.query["sign"] != wantSign {
 				t.Fatalf("sign = %s, want %s", got.query["sign"], wantSign)
 			}
-			if got.header.Get("lop-tz") != "8" || got.header.Get("User-Agent") != "lop-http/go" ||
+			if got.header.Get("lop-tz") != "8" || got.header.Get("User-Agent") != "jdl-sdk-golang" ||
 				got.header.Get("Content-Type") != "application/json;charset=utf-8" {
 				t.Fatalf("header = %v", got.header)
 			}
